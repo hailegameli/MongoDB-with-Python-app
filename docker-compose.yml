@@ -1,0 +1,72 @@
+
+services:
+
+  # MONGODB DATABASE
+  mongodb:
+    image: mongo:8
+    container_name: people-mongodb
+    restart: unless-stopped
+
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+
+      MONGO_DATABASE: ${MONGO_DATABASE}
+      MONGO_APP_USERNAME: ${MONGO_APP_USERNAME}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD}
+
+    volumes:
+      - mongodb_data:/data/db
+      - ./mongo-init/init.js:/docker-entrypoint-initdb.d/init.js:ro
+
+    networks:
+      - people-network
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet
+          --username "$$MONGO_INITDB_ROOT_USERNAME"
+          --password "$$MONGO_INITDB_ROOT_PASSWORD"
+          --authenticationDatabase admin
+          --eval "db.adminCommand('ping').ok"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # PYTHON APPLICATION
+  python-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: people-python-app
+    restart: unless-stopped
+
+    ports:
+      - "${APP_PORT}:5000"
+
+    environment:
+      MONGO_HOST: ${MONGO_HOST}
+      MONGO_PORT: ${MONGO_PORT}
+      MONGO_DATABASE: ${MONGO_DATABASE}
+      MONGO_APP_USERNAME: ${MONGO_APP_USERNAME}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD}
+
+      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY}
+
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+    networks:
+      - people-network
+
+volumes:
+  mongodb_data:
+
+networks:
+  people-network:
+    driver: bridge
